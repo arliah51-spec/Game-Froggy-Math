@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Froggy Math Adventure</title>
+    <style>
+        :root {
+            /* Colors */
+            --primary: #8BC34A;
+            --primary-dark: #689F38;
+            --water: #03A9F4;
+            --water-dark: #0288D1;
+            --text-dark: #2c3e50;
+            --text-light: #ffffff;
+            --danger: #FF5252;
+            --warning: #FFC107;
+            --leaf: #4CAF50;
+            --leaf-dark: #388E3C;
+            --board: #795548;
+            
+            /* Player Colors */
+            --p1-color: #FF5252; /* Red */
+            --p2-color: #448AFF; /* Blue */
+            --p3-color: #FFC107; /* Yellow */
+            --p4-color: #9C27B0; /* Purple */
+
+            --ui-bg: rgba(255, 255, 255, 0.9);
+            --shadow: 0 4px 6px rgba(0,0,0,0.1);
+            --shadow-pop: 0 8px 15px rgba(0,0,0,0.2);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: 'Comic Sans MS', 'Chalkboard SE', 'Marker Felt', sans-serif;
+        }
+
+        body {
+            background-color: var(--water-dark);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            color: var(--text-dark);
+        }
+
+        /* --- Global UI --- */
+        #ui-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .global-controls {
+            position: absolute;
+            top: 10px; right: 10px;
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .icon-btn {
+            background: var(--ui-bg);
+            border: 2px solid white;
+            border-radius: 50%;
+            width: 45px; height: 45px;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            transition: transform 0.2s;
+        }
+        .icon-btn:active { transform: scale(0.9); }
+
+        /* --- Menus --- */
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            pointer-events: auto;
+            transition: opacity 0.5s, transform 0.5s;
+            z-index: 50;
+        }
+
+        .screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(1.1);
+        }
+
+        .title-box {
+            text-align: center;
+            margin-bottom: 40px;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        h1 {
+            font-size: clamp(2rem, 6vw, 4rem);
+            color: var(--primary-dark);
+            text-shadow: 2px 2px 0px white, -2px -2px 0px white, 2px -2px 0px white, -2px 2px 0px white, 0 5px 15px rgba(0,0,0,0.2);
+            letter-spacing: 2px;
+        }
+
+        .subtitle {
+            font-size: 1.2rem;
+            color: #555;
+            font-weight: bold;
+            background: white;
+            padding: 5px 15px;
+            border-radius: 20px;
+            display: inline-block;
+            margin-top: 10px;
+            box-shadow: var(--shadow);
+        }
+
+        .menu-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            max-width: 800px;
+            width: 90%;
+        }
+
+        @media (max-width: 600px) {
+            .menu-grid { grid-template-columns: 1fr; }
+        }
+
+        .mode-card {
+            background: white;
+            border-radius: 20px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: var(--shadow-pop);
+            transition: transform 0.3s, box-shadow 0.3s;
+            border: 4px solid transparent;
+        }
+
+        .mode-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 15px 25px rgba(0,0,0,0.2);
+        }
+
+        .mode-card.solo:hover { border-color: var(--primary); }
+        .mode-card.duel:hover { border-color: var(--p2-color); }
+        .mode-card.squad:hover { border-color: var(--p3-color); }
+
+        .mode-icon { font-size: 40px; margin-bottom: 10px; }
+        .mode-title { font-size: 1.5rem; font-weight: bold; margin-bottom: 5px; color: var(--text-dark); }
+        .mode-desc { font-size: 0.9rem; color: #666; }
+
+        /* --- Game Area Layout --- */
+        #game-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: grid;
+            background-color: var(--water-dark);
+            transition: all 0.5s;
+        }
+
+        /* Responsive Grid Definitions */
+        #game-container.solo { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+        #game-container.duel { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
+        #game-container.squad { grid-template-columns: 1fr 1fr 1fr 1fr; grid-template-rows: 1fr; }
+
+        @media (max-width: 768px) and (orientation: portrait) {
+            #game-container.duel { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+            #game-container.squad { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; } /* Menjadi 2x2 di HP potret agar muat */
+        }
+
+        /* --- Penyesuaian UI khusus Mode Squad agar muat di 4 kolom vertikal --- */
+        #game-container.squad .game-area { padding: 20px 0 10%; }
+        #game-container.squad .hud { flex-direction: column; gap: 5px; padding: 10px 5px; text-align: center; }
+        #game-container.squad .score-box { font-size: 1rem; }
+        #game-container.squad .heart { font-size: 0.8rem; }
+        #game-container.squad .question-board { padding: 8px 5px; font-size: 1.1rem; border-width: 2px; width: 90%; text-align: center; }
+        #game-container.squad .options-grid { margin-bottom: 15vh; gap: 5px; grid-template-columns: 1fr 1fr; max-width: 95%; }
+        #game-container.squad .leaf-btn { height: 55px; }
+        #game-container.squad .leaf-text { font-size: 1.1rem; }
+        #game-container.squad .frog-container { width: 50px; height: 50px; bottom: 4%; }
+        #game-container.squad .base-leaf { width: 60px; height: 20px; bottom: -5px; }
+        #game-container.squad .status-text { font-size: 1.2rem; margin-bottom: 10px; }
+        #game-container.squad .overlay-btn { padding: 5px 10px; font-size: 0.9rem; }
+        #game-container.squad .combo-text { font-size: 1.2rem; width: 100%; text-align: center; }
+
+        /* --- Player Board --- */
+        .player-board {
+            position: relative;
+            width: 100%; height: 100%;
+            overflow: hidden;
+            border: 2px solid rgba(255,255,255,0.2);
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(180deg, #4FC3F7 0%, var(--water) 40%, var(--water-dark) 100%);
+        }
+
+        /* Environment details */
+        .environment {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+        }
+        
+        .clouds {
+            position: absolute;
+            top: 10%; left: -20%;
+            width: 150%; height: 30%;
+            background-image: radial-gradient(circle, white 20%, transparent 20%), radial-gradient(circle, white 20%, transparent 20%);
+            background-size: 100px 50px;
+            background-position: 0 0, 50px 25px;
+            opacity: 0.5;
+            animation: panClouds 30s linear infinite;
+        }
+
+        .water-ripples {
+            position: absolute;
+            bottom: 0; width: 100%; height: 60%;
+            background-image: repeating-linear-gradient(0deg, transparent, transparent 10px, rgba(255,255,255,0.1) 10px, rgba(255,255,255,0.1) 12px);
+            animation: panWater 10s linear infinite;
+        }
+
+        /* HUD */
+        .hud {
+            position: relative;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255,255,255,0.85);
+            border-radius: 0 0 15px 15px;
+            margin: 0 10px;
+            box-shadow: var(--shadow);
+            z-index: 10;
+        }
+
+        .player-label {
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 10px;
+            color: white;
+            font-size: 0.9rem;
+            text-shadow: 1px 1px 0 rgba(0,0,0,0.3);
+        }
+
+        .score-box { font-size: 1.2rem; font-weight: bold; color: var(--text-dark); display: flex; align-items: center; gap: 5px; }
+        .lives { display: flex; gap: 2px; }
+        .heart { color: var(--danger); font-size: 1.2rem; }
+
+        /* Gameplay Elements */
+        .game-area {
+            flex-grow: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 0 10%;
+        }
+
+        .question-board {
+            background: var(--board);
+            color: white;
+            padding: 15px 30px;
+            border-radius: 15px;
+            font-size: clamp(1.5rem, 4vw, 2.5rem);
+            font-weight: bold;
+            border: 4px solid #5D4037;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5), var(--shadow-pop);
+            z-index: 5;
+            text-shadow: 2px 2px 0 #3E2723;
+            transition: transform 0.3s;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 90%;
+            max-width: 400px;
+            margin-top: auto;
+            margin-bottom: 20vh;
+            z-index: 5;
+            perspective: 1000px;
+        }
+
+        .leaf-btn {
+            position: relative;
+            background: none;
+            border: none;
+            outline: none;
+            cursor: pointer;
+            height: 80px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.1s;
+        }
+        
+        .leaf-btn:active { transform: scale(0.95); }
+
+        .leaf-svg {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            filter: drop-shadow(0 10px 5px rgba(0,0,0,0.3));
+            transition: all 0.3s;
+        }
+
+        .leaf-btn:hover .leaf-svg { filter: drop-shadow(0 15px 8px rgba(0,0,0,0.4)) brightness(1.1); }
+
+        .leaf-text {
+            position: relative;
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: white;
+            text-shadow: 2px 2px 0 var(--leaf-dark), -1px -1px 0 rgba(0,0,0,0.5);
+            z-index: 2;
+        }
+
+        /* Frog */
+        .frog-container {
+            position: absolute;
+            bottom: 5%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 80px;
+            z-index: 10;
+            transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+
+        .base-leaf {
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100px;
+            height: 40px;
+            background: var(--leaf);
+            border-radius: 50%;
+            box-shadow: inset 0 -5px 0 var(--leaf-dark), 0 10px 10px rgba(0,0,0,0.3);
+            z-index: 9;
+        }
+
+        .frog-svg {
+            width: 100%; height: 100%;
+            filter: drop-shadow(0 5px 5px rgba(0,0,0,0.4));
+            animation: breathe 2s infinite ease-in-out;
+        }
+
+        /* Overlays & Effects */
+        .board-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            color: white;
+        }
+
+        .board-overlay.active { opacity: 1; pointer-events: auto; }
+        
+        .status-text {
+            font-size: 3rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+
+        .overlay-btn {
+            padding: 10px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 25px;
+            border: none;
+            background: var(--primary);
+            color: white;
+            cursor: pointer;
+            box-shadow: var(--shadow-pop);
+            transition: transform 0.2s;
+        }
+        .overlay-btn:active { transform: scale(0.9); }
+
+        .combo-text {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: var(--warning);
+            text-shadow: 2px 2px 0 #333;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        /* Particle System */
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            border-radius: 50%;
+            z-index: 15;
+        }
+
+        /* Animations */
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+        @keyframes breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.95) scaleX(1.02); } }
+        @keyframes panClouds { from { background-position: 0 0, 50px 25px; } to { background-position: -200px 0, -150px 25px; } }
+        @keyframes panWater { from { background-position: 0 0; } to { background-position: 0 -100px; } }
+        
+        @keyframes sink { 
+            0% { transform: translateY(0) scale(1); opacity: 1; } 
+            100% { transform: translateY(50px) scale(0.5); opacity: 0; } 
+        }
+        @keyframes rise { 
+            0% { transform: translateY(-50px) scale(0.5); opacity: 0; } 
+            100% { transform: translateY(0) scale(1); opacity: 1; } 
+        }
+        @keyframes fallInWater {
+            0% { transform: translate(-50%, 0) scale(1) rotate(0deg); }
+            50% { transform: translate(-50%, -50px) scale(1.1) rotate(180deg); }
+            100% { transform: translate(-50%, 100px) scale(0.2) rotate(360deg); opacity: 0; }
+        }
+        @keyframes splashRipple {
+            0% { width: 0; height: 0; opacity: 1; border: 4px solid white; }
+            100% { width: 100px; height: 50px; opacity: 0; border: 1px solid white; }
+        }
+        @keyframes popScore {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            50% { transform: translate(-50%, -70%) scale(1.2); opacity: 1; }
+            100% { transform: translate(-50%, -100%) scale(1); opacity: 0; }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px) rotate(-2deg); }
+            75% { transform: translateX(5px) rotate(2deg); }
+        }
+
+        .anim-sink { animation: sink 0.4s forwards; }
+        .anim-rise { animation: rise 0.4s forwards; }
+        .anim-fall { animation: fallInWater 0.6s forwards; }
+        .anim-pop { animation: popScore 1s forwards; }
+        .anim-shake { animation: shake 0.4s; }
+
+        .splash-ring {
+            position: absolute;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            animation: splashRipple 0.6s ease-out forwards;
+            pointer-events: none;
+            z-index: 12;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- UI Overlay for global controls -->
+    <div id="ui-layer">
+        <div class="global-controls">
+            <button class="icon-btn" id="btn-sound" onclick="toggleSound()">🔊</button>
+            <button class="icon-btn" id="btn-home" onclick="returnToMenu()" style="display:none;">🏠</button>
+        </div>
+    </div>
+
+    <!-- Main Menu Screen -->
+    <div id="menu-screen" class="screen">
+        <div class="title-box">
+            <h1>Froggy Math<br>Adventure</h1>
+            <div class="subtitle">Multiplication & Division Fun!</div>
+        </div>
+        
+        <div class="menu-grid">
+            <div class="mode-card solo" onclick="startGame('solo')">
+                <div class="mode-icon">👤</div>
+                <div class="mode-title">Solo Play</div>
+                <div class="mode-desc">Practice at your own pace</div>
+            </div>
+            <div class="mode-card duel" onclick="startGame('duel')">
+                <div class="mode-icon">⚔️</div>
+                <div class="mode-title">1 vs 1 Duel</div>
+                <div class="mode-desc">Race against a friend</div>
+            </div>
+            <div class="mode-card squad" onclick="startGame('squad')">
+                <div class="mode-icon">👨‍👩‍👧‍👦</div>
+                <div class="mode-title">Squad 4P</div>
+                <div class="mode-desc">Chaos with 4 players</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Container (Grid) -->
+    <div id="game-container">
+        <!-- Player boards injected here via JS -->
+    </div>
+
+    <!-- Templates -->
+    <template id="tpl-player">
+        <div class="player-board" id="player-{id}">
+            <div class="environment">
+                <div class="clouds"></div>
+                <div class="water-ripples"></div>
+            </div>
+            
+            <div class="hud">
+                <div class="player-label" style="background-color: {color};">Player {num}</div>
+                <div class="lives" id="lives-{id}">
+                    <span class="heart">❤️</span><span class="heart">❤️</span><span class="heart">❤️</span>
+                </div>
+                <div class="score-box">⭐ <span id="score-{id}">0</span></div>
+            </div>
+
+            <div class="game-area">
+                <div class="question-board" id="q-{id}">3 × 4</div>
+                
+                <div class="options-grid" id="opts-{id}">
+                    <!-- Options injected here -->
+                </div>
+
+                <div class="base-leaf"></div>
+                <div class="frog-container" id="frog-{id}">
+                    <!-- SVG injected via JS -->
+                </div>
+                <div class="combo-text" id="combo-{id}">COMBO x2!</div>
+            </div>
+
+            <div class="board-overlay" id="overlay-{id}">
+                <div class="status-text" id="status-{id}">Game Over</div>
+                <button class="overlay-btn" onclick="restartPlayer('{id}')">Play Again</button>
+            </div>
+        </div>
+    </template>
+
+    <script>
+        // --- SVG Assets as strings ---
+        const SVGS = {
+            frog: `
+                <svg viewBox="0 0 100 100" class="frog-svg">
+                    <!-- Legs back -->
+                    <path d="M 20 70 Q 5 70 10 90 Q 20 90 25 80" fill="var(--primary-dark)" />
+                    <path d="M 80 70 Q 95 70 90 90 Q 80 90 75 80" fill="var(--primary-dark)" />
+                    <!-- Body -->
+                    <ellipse cx="50" cy="65" rx="35" ry="30" fill="var(--primary)" />
+                    <ellipse cx="50" cy="75" rx="25" ry="15" fill="#C5E1A5" /> <!-- belly -->
+                    <!-- Head -->
+                    <circle cx="50" cy="40" r="30" fill="var(--primary)" />
+                    <!-- Eyes base -->
+                    <circle cx="30" cy="25" r="15" fill="var(--primary)" />
+                    <circle cx="70" cy="25" r="15" fill="var(--primary)" />
+                    <!-- Eyes white -->
+                    <circle cx="30" cy="25" r="12" fill="white" />
+                    <circle cx="70" cy="25" r="12" fill="white" />
+                    <!-- Pupils -->
+                    <circle cx="32" cy="25" r="5" fill="black" />
+                    <circle cx="68" cy="25" r="5" fill="black" />
+                    <!-- Mouth -->
+                    <path d="M 35 45 Q 50 60 65 45" fill="transparent" stroke="#33691E" stroke-width="3" stroke-linecap="round"/>
+                    <!-- Cheeks -->
+                    <circle cx="25" cy="45" r="5" fill="#FF8A80" opacity="0.6"/>
+                    <circle cx="75" cy="45" r="5" fill="#FF8A80" opacity="0.6"/>
+                    <!-- Front legs -->
+                    <path d="M 35 80 L 25 95 L 35 95" fill="transparent" stroke="var(--primary-dark)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M 65 80 L 75 95 L 65 95" fill="transparent" stroke="var(--primary-dark)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            `,
+            leaf: `
+                <svg viewBox="0 0 100 100" class="leaf-svg">
+                    <path d="M 50 5 C 90 5, 95 40, 90 60 C 80 90, 50 95, 20 80 C 0 70, 0 40, 10 20 C 20 5, 40 5, 50 5 Z" fill="var(--leaf)" />
+                    <path d="M 50 5 C 90 5, 95 40, 90 60 C 80 90, 50 95, 20 80 C 0 70, 0 40, 10 20 C 20 5, 40 5, 50 5 Z" fill="transparent" stroke="var(--leaf-dark)" stroke-width="2" />
+                    <!-- Notch -->
+                    <path d="M 50 5 L 50 25 L 60 15 Z" fill="var(--water)" />
+                    <!-- Veins -->
+                    <path d="M 50 25 L 50 85 M 50 45 L 30 35 M 50 55 L 75 45 M 50 70 L 35 65" stroke="var(--leaf-dark)" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+            `
+        };
+
+        // --- Audio System (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let sfxEnabled = true;
+
+        function playTone(freq, type, duration, vol=0.1, sweep=0) {
+            if (!sfxEnabled || audioCtx.state === 'suspended') return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            if (sweep !== 0) {
+                osc.frequency.exponentialRampToValueAtTime(freq * sweep, audioCtx.currentTime + duration);
+            }
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const SFX = {
+            jump: () => playTone(300, 'sine', 0.3, 0.1, 2),
+            correct: () => {
+                playTone(440, 'square', 0.1, 0.05);
+                setTimeout(() => playTone(554, 'square', 0.1, 0.05), 100);
+                setTimeout(() => playTone(659, 'square', 0.2, 0.05), 200);
+            },
+            wrong: () => playTone(150, 'sawtooth', 0.4, 0.1, 0.5),
+            splash: () => {
+                // Pseudo-noise using square with low freq
+                playTone(50, 'square', 0.3, 0.2);
+                setTimeout(() => playTone(40, 'sawtooth', 0.2, 0.1), 50);
+            },
+            win: () => {
+                let freqs = [440, 554, 659, 880, 659, 880, 1108];
+                freqs.forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.2, 0.1), i * 150));
+            }
+        };
+
+        function toggleSound() {
+            sfxEnabled = !sfxEnabled;
+            document.getElementById('btn-sound').innerText = sfxEnabled ? '🔊' : '🔇';
+            if (sfxEnabled && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // --- Game Logic ---
+        const CONFIG = {
+            colors: ['var(--p1-color)', 'var(--p2-color)', 'var(--p3-color)', 'var(--p4-color)'],
+            maxLives: 3
+        };
+
+        let players = {};
+        let currentMode = '';
+
+        class Player {
+            constructor(id, num, color) {
+                this.id = id;
+                this.num = num;
+                this.color = color;
+                this.reset();
+                this.initDOM();
+                this.generateQuestion();
+            }
+
+            reset() {
+                this.score = 0;
+                this.lives = CONFIG.maxLives;
+                this.combo = 0;
+                this.difficulty = 1;
+                this.active = true;
+                this.currentQ = null;
+                this.isAnimating = false;
+                this.updateHUD();
+                
+                let overlay = document.getElementById(`overlay-${this.id}`);
+                if(overlay) overlay.classList.remove('active');
+                let frog = document.getElementById(`frog-${this.id}`);
+                if(frog) {
+                    frog.style.transform = 'translateX(-50%)';
+                    frog.style.opacity = 1;
+                }
+            }
+
+            initDOM() {
+                // Update specific styles if needed
+                document.getElementById(`q-${this.id}`).style.borderColor = this.color;
+            }
+
+            updateHUD() {
+                const scoreEl = document.getElementById(`score-${this.id}`);
+                const livesEl = document.getElementById(`lives-${this.id}`);
+                if(!scoreEl) return;
+                
+                scoreEl.innerText = this.score;
+                livesEl.innerHTML = '';
+                for(let i=0; i<CONFIG.maxLives; i++) {
+                    livesEl.innerHTML += `<span class="heart" style="opacity:${i < this.lives ? 1 : 0.3}">${i < this.lives ? '❤️' : '🖤'}</span>`;
+                }
+            }
+
+            generateQuestion() {
+                if(!this.active) return;
+                
+                // Adjust difficulty based on score
+                this.difficulty = 1 + Math.floor(this.score / 5);
+                let maxNum = Math.min(5 + Math.floor(this.difficulty / 1.5), 10);
+                
+                let isMult = Math.random() > 0.4; // Slightly favor multiplication
+                let qText, correctAns;
+
+                if (isMult) {
+                    let a = Math.floor(Math.random() * maxNum) + 1;
+                    let b = Math.floor(Math.random() * maxNum) + 1;
+                    correctAns = a * b;
+                    qText = `${a} × ${b}`;
+                } else {
+                    let b = Math.floor(Math.random() * maxNum) + 1;
+                    let c = Math.floor(Math.random() * maxNum) + 1; // Expected answer
+                    let a = b * c;
+                    correctAns = c;
+                    qText = `${a} ÷ ${b}`;
+                }
+
+                // Generate distractors
+                let opts = new Set([correctAns]);
+                while(opts.size < 4) {
+                    let offset = Math.floor(Math.random() * 5) + 1;
+                    let sign = Math.random() > 0.5 ? 1 : -1;
+                    let dist = correctAns + (offset * sign);
+                    if(dist >= 0) opts.add(dist);
+                }
+                
+                let optionsArr = Array.from(opts).sort(() => Math.random() - 0.5);
+                
+                this.currentQ = { q: qText, a: correctAns, options: optionsArr };
+                this.renderBoard();
+            }
+
+            renderBoard() {
+                const qEl = document.getElementById(`q-${this.id}`);
+                const optsEl = document.getElementById(`opts-${this.id}`);
+                
+                qEl.innerText = this.currentQ.q;
+                
+                // Animate old out, new in
+                optsEl.classList.add('anim-sink');
+                
+                setTimeout(() => {
+                    optsEl.innerHTML = '';
+                    optsEl.classList.remove('anim-sink');
+                    
+                    this.currentQ.options.forEach((opt, idx) => {
+                        let btn = document.createElement('button');
+                        btn.className = 'leaf-btn';
+                        btn.innerHTML = `
+                            ${SVGS.leaf}
+                            <span class="leaf-text">${opt}</span>
+                        `;
+                        // Using mousedown/touchstart for faster response
+                        btn.addEventListener('pointerdown', (e) => {
+                            e.preventDefault(); // Prevent double firing on touch
+                            this.handleAnswer(opt, btn);
+                        });
+                        optsEl.appendChild(btn);
+                    });
+                    
+                    optsEl.classList.add('anim-rise');
+                    setTimeout(() => optsEl.classList.remove('anim-rise'), 400);
+                }, 300); // Sync with sink animation
+            }
+
+            handleAnswer(selected, btnElement) {
+                if (this.isAnimating || !this.active) return;
+                this.isAnimating = true;
+
+                const frog = document.getElementById(`frog-${this.id}`);
+                const isCorrect = selected === this.currentQ.a;
+                
+                // Calculate jump target (simplified: just visual up jump)
+                let btnRect = btnElement.getBoundingClientRect();
+                let boardRect = document.getElementById(`player-${this.id}`).getBoundingClientRect();
+                
+                // Calculate relative position to jump towards
+                let relX = (btnRect.left + btnRect.width/2) - (boardRect.left + boardRect.width/2);
+                
+                SFX.jump();
+                
+                // Jump up
+                frog.style.transform = `translate(calc(-50% + ${relX}px), -150px) scale(1.1)`;
+
+                setTimeout(() => {
+                    if (isCorrect) {
+                        this.handleCorrect(btnElement);
+                    } else {
+                        this.handleWrong(btnElement);
+                    }
+                }, 300); // Time at apex of jump
+            }
+
+            handleCorrect(btnElement) {
+                SFX.correct();
+                this.score += 10 + (this.combo * 5);
+                this.combo++;
+                this.updateHUD();
+                
+                // Particles
+                createParticles(btnElement, '#FFEB3B');
+                
+                // Combo pop
+                if (this.combo > 1) {
+                    const comboEl = document.getElementById(`combo-${this.id}`);
+                    comboEl.innerText = `COMBO x${this.combo}!`;
+                    comboEl.classList.remove('anim-pop');
+                    void comboEl.offsetWidth; // trigger reflow
+                    comboEl.classList.add('anim-pop');
+                }
+
+                // Reset frog position instantly (illusion of moving forward)
+                const frog = document.getElementById(`frog-${this.id}`);
+                frog.style.transition = 'none';
+                frog.style.transform = 'translateX(-50%)';
+                
+                setTimeout(() => {
+                    frog.style.transition = 'transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+                    this.isAnimating = false;
+                    this.generateQuestion();
+                }, 50);
+            }
+
+            handleWrong(btnElement) {
+                SFX.wrong();
+                SFX.splash();
+                this.combo = 0;
+                this.lives--;
+                this.updateHUD();
+
+                const frog = document.getElementById(`frog-${this.id}`);
+                const board = document.getElementById(`player-${this.id}`);
+                
+                // Fall down animation
+                frog.classList.add('anim-fall');
+                board.querySelector('.question-board').classList.add('anim-shake');
+                
+                // Splash effect
+                let splash = document.createElement('div');
+                splash.className = 'splash-ring';
+                splash.style.left = '50%';
+                splash.style.top = '70%'; // Water level roughly
+                board.querySelector('.environment').appendChild(splash);
+                
+                setTimeout(() => splash.remove(), 600);
+                setTimeout(() => board.querySelector('.question-board').classList.remove('anim-shake'), 400);
+
+                setTimeout(() => {
+                    frog.classList.remove('anim-fall');
+                    frog.style.transform = 'translateX(-50%)'; // Reset
+                    
+                    if (this.lives <= 0) {
+                        this.gameOver();
+                    } else {
+                        this.isAnimating = false;
+                    }
+                }, 600);
+            }
+
+            gameOver() {
+                this.active = false;
+                const overlay = document.getElementById(`overlay-${this.id}`);
+                overlay.querySelector('.status-text').innerText = `Score: ${this.score}`;
+                overlay.classList.add('active');
+                this.checkGlobalState();
+            }
+
+            checkGlobalState() {
+                let allDead = Object.values(players).every(p => !p.active);
+                if (allDead && currentMode !== 'solo') {
+                    // Find winner
+                    let winner = Object.values(players).reduce((prev, current) => (prev.score > current.score) ? prev : current);
+                    setTimeout(() => {
+                        alert(`Game Over! Player ${winner.num} wins with ${winner.score} points!`);
+                    }, 500);
+                }
+            }
+        }
+
+        // --- Core Functions ---
+
+        function startGame(mode) {
+            // Init audio context on first user interaction
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            currentMode = mode;
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('btn-home').style.display = 'flex';
+            
+            const container = document.getElementById('game-container');
+            container.className = mode;
+            container.innerHTML = '';
+            players = {};
+
+            let numPlayers = mode === 'solo' ? 1 : (mode === 'duel' ? 2 : 4);
+            const template = document.getElementById('tpl-player').innerHTML;
+
+            for (let i = 1; i <= numPlayers; i++) {
+                let pid = `p${i}`;
+                let html = template
+                    .replace(/{id}/g, pid)
+                    .replace(/{num}/g, i)
+                    .replace(/{color}/g, CONFIG.colors[i-1]);
+                
+                container.innerHTML += html;
+            }
+
+            // Inject SVGs after DOM creation
+            for (let i = 1; i <= numPlayers; i++) {
+                document.getElementById(`frog-p${i}`).innerHTML = SVGS.frog;
+                players[`p${i}`] = new Player(`p${i}`, i, CONFIG.colors[i-1]);
+            }
+        }
+
+        function restartPlayer(id) {
+            if(players[id]) {
+                players[id].reset();
+                players[id].generateQuestion();
+            }
+        }
+
+        function returnToMenu() {
+            document.getElementById('menu-screen').classList.remove('hidden');
+            document.getElementById('btn-home').style.display = 'none';
+            document.getElementById('game-container').innerHTML = '';
+            players = {};
+        }
+
+        // --- Visual Effects ---
+        function createParticles(element, color) {
+            const rect = element.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            
+            for (let i = 0; i < 8; i++) {
+                let p = document.createElement('div');
+                p.className = 'particle';
+                p.style.backgroundColor = color;
+                p.style.width = Math.random() * 10 + 5 + 'px';
+                p.style.height = p.style.width;
+                p.style.left = centerX + 'px';
+                p.style.top = centerY + 'px';
+                
+                document.body.appendChild(p);
+                
+                let angle = Math.random() * Math.PI * 2;
+                let velocity = Math.random() * 50 + 20;
+                let tx = Math.cos(angle) * velocity;
+                let ty = Math.sin(angle) * velocity - 30; // Tend upwards
+                
+                p.animate([
+                    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+                    { transform: `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(0)`, opacity: 0 }
+                ], {
+                    duration: 600 + Math.random() * 200,
+                    easing: 'cubic-bezier(0, .9, .57, 1)'
+                }).onfinish = () => p.remove();
+            }
+        }
+
+        // Prevent zooming and context menu on mobile
+        document.addEventListener('contextmenu', event => event.preventDefault());
+        document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+    </script>
+</body>
+</html>
